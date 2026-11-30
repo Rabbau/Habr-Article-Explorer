@@ -177,8 +177,4 @@ Swagger: `http://127.0.0.1:8000/docs`
 
 ## Ссылка на захостченый бесплатный рендер:
 
-сначала запустите backend:
-https://habr-article-explorer.onrender.com/
-
-затем frontend:
 https://habr-article-explorer-1.onrender.com/
