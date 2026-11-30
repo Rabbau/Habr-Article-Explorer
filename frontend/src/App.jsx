@@ -24,6 +24,7 @@ function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token'))
   const [favorites, setFavorites] = useState(new Set())
   const [favArticles, setFavArticles] = useState([])
+  const [backendStatus, setBackendStatus] = useState('loading') // 'loading' | 'ok' | 'error'
 
   const safeTopTags = Array.isArray(topTags) ? topTags : []
   const safeArticles = Array.isArray(articles) ? articles : []
@@ -73,6 +74,7 @@ function App() {
   }, [fetchFavorites])
 
   useEffect(() => {
+    if (backendStatus !== 'ok') return
     const fetchArticles = async () => {
       setLoading(true)
       try {
@@ -90,9 +92,10 @@ function App() {
     }
 
     fetchArticles()
-  }, [sort, page, activeTag, search])
+  }, [backendStatus, sort, page, activeTag, search])
 
   useEffect(() => {
+    if (backendStatus !== 'ok') return
     axios
       .get(`${API_URL}/api/stats`)
       .then((res) => {
@@ -104,9 +107,10 @@ function App() {
         console.error(e)
         setTopTags([])
       })
-  }, [])
+  }, [backendStatus])
 
   useEffect(() => {
+    if (backendStatus !== 'ok') return
     if (activeTab !== 'favorites' || !token) return
     axios
       .get(`${API_URL}/favorites`, {
@@ -117,7 +121,32 @@ function App() {
         console.error(e)
         setFavArticles([])
       })
-  }, [activeTab, token])
+  }, [backendStatus, activeTab, token])
+
+  // Проверка подключения к бэкенду при старте
+  useEffect(() => {
+    let cancelled = false
+    const maxRetries = 30
+    let attempts = 0
+
+    async function checkBackend() {
+      if (cancelled) return
+      try {
+        await axios.get(`${API_URL}/api/stats`, { timeout: 5000 })
+        if (!cancelled) setBackendStatus('ok')
+      } catch {
+        attempts++
+        if (attempts >= maxRetries && !cancelled) {
+          setBackendStatus('error')
+        } else {
+          setTimeout(checkBackend, 1000)
+        }
+      }
+    }
+
+    checkBackend()
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const closeByEscape = (e) => {
@@ -239,6 +268,48 @@ function App() {
               {tag}
             </span>
           ))}
+        </div>
+      </div>
+    )
+  }
+
+  // Экран загрузки / ошибки бэкенда
+  if (backendStatus === 'loading') {
+    return (
+      <div className="app" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '2rem', marginBottom: 16 }}>⏳</div>
+          <div style={{ fontSize: '1.2rem', color: '#666' }}>Запуск бэкенда...</div>
+          <div style={{ marginTop: 8, fontSize: '0.9rem', color: '#999' }}>Пожалуйста, подождите несколько секунд</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (backendStatus === 'error') {
+    return (
+      <div className="app" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ textAlign: 'center', padding: 40 }}>
+          <div style={{ fontSize: '2.5rem', marginBottom: 16 }}>❌</div>
+          <div style={{ fontSize: '1.2rem', color: '#d32f2f', marginBottom: 8 }}>Не удалось подключиться к серверу</div>
+          <div style={{ fontSize: '0.9rem', color: '#666', maxWidth: 400, margin: '0 auto 20px' }}>
+            Бэкенд может быть недоступен. Проверьте, запущен ли сервер на {API_URL}.
+          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              padding: '10px 24px',
+              background: '#6366f1',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 8,
+              cursor: 'pointer',
+              fontSize: '1rem',
+            }}
+          >
+            🔄 Повторить подключение
+          </button>
         </div>
       </div>
     )
